@@ -1,0 +1,195 @@
+# Documentación Técnica - API NestJS
+
+## Descripción General
+API REST desarrollada con NestJS que implementa un sistema de gestión de usuarios y productos con autenticación JWT y control de acceso basado en roles.
+
+## Arquitectura del Proyecto
+
+### Estructura Base
+La aplicación sigue el patrón modular de NestJS, separando la lógica en módulos independientes para usuarios, productos y autenticación.
+
+### Configuración de Base de Datos
+- **ORM**: TypeORM
+- **Motor**: MySQL
+- **Configuración**: Asíncrona mediante ConfigModule para inyección de variables de entorno
+- **Sincronización**: Deshabilitada (uso de migraciones)
+
+## Módulos Principales
+
+### AppModule
+Módulo raíz que orquesta la aplicación:
+- Configura TypeORM con parámetros dinámicos desde variables de entorno
+- Importa ConfigModule como global para acceso en toda la aplicación
+- Registra módulos de usuarios, productos y autenticación
+- Expone endpoints básicos de status y saludo
+
+### Módulo de Autenticación (AuthModule)
+
+#### Funcionalidades
+- **Registro de usuarios**: Crea nuevos usuarios con contraseñas hasheadas usando bcrypt
+- **Login**: Valida credenciales y genera tokens JWT
+- **Protección de rutas**: Implementa guards para validar tokens
+- **Perfil de usuario**: Endpoint protegido que retorna información del usuario autenticado
+
+#### Componentes
+- **AuthService**: Maneja la lógica de registro, login y validación de contraseñas
+- **JwtStrategy**: Estrategia de Passport que valida tokens y extrae información del payload
+- **JwtAuthGuard**: Guard que protege rutas requiriendo token válido
+- **RolesGuard**: Guard que verifica roles de usuario para autorización
+- **RolesDecorator**: Decorador personalizado para especificar roles permitidos en endpoints
+
+#### Seguridad
+- Contraseñas hasheadas con bcrypt (salt rounds: 10)
+- Tokens JWT con tiempo de expiración configurable
+- Payload del token incluye: id, nombre, email y rol del usuario
+
+### Módulo de Usuarios (UsersModule)
+
+#### Operaciones CRUD
+- **findAll**: Obtiene lista completa de usuarios
+- **findOne**: Busca usuario por ID
+- **create**: Crea nuevo usuario con validaciones
+- **update**: Actualiza datos de usuario incluyendo rehashing de contraseña
+- **remove**: Elimina usuario por ID
+
+#### Protección
+Todas las rutas requieren:
+- Autenticación JWT
+- Rol de administrador
+
+### Módulo de Productos (ProductsModule)
+
+#### Operaciones CRUD
+- **findAll**: Lista todos los productos
+- **findOne**: Busca producto por ID
+- **findByName**: Busca producto por nombre (con normalización)
+- **create**: Crea nuevo producto con validaciones
+- **update**: Actualiza producto existente
+- **remove**: Elimina producto por ID
+
+#### Control de Acceso
+- **Lectura (GET)**: Accesible para roles admin y user
+- **Escritura (POST, PUT, DELETE)**: Exclusivo para administradores
+
+## Entidades
+
+### User
+Representa usuarios del sistema con los campos:
+- **id**: Identificador autogenerado
+- **name**: Nombre del usuario
+- **email**: Email único
+- **password**: Contraseña hasheada
+- **age**: Edad opcional
+- **role**: Rol del usuario (admin/user), por defecto 'user'
+
+### Product
+Representa productos del catálogo:
+- **id**: Identificador autogenerado
+- **name**: Nombre del producto (requerido)
+- **description**: Descripción del producto
+- **category**: Categoría del producto
+- **price**: Precio con precisión decimal (10,2)
+- **stock**: Cantidad disponible (mínimo 0)
+
+## DTOs (Data Transfer Objects)
+
+### CreateUserDTO
+Valida datos para creación de usuarios:
+- Nombre y email requeridos
+- Email con formato válido
+- Contraseña entre 6-10 caracteres
+- Edad opcional entre 18-70 años
+
+### UpdateUserDTO
+Extiende CreateUserDTO añadiendo:
+- Campo rol requerido para actualizaciones
+
+### LoginDTO
+Valida credenciales de acceso:
+- Email con formato válido
+- Contraseña con longitud específica
+
+### CreateProductsDTO
+Valida datos de productos:
+- Nombre entre 3-100 caracteres
+- Descripción máximo 255 caracteres
+- Precio positivo
+- Stock no negativo
+
+### UpdateProductsDTO
+Extiende CreateProductsDTO sin campos adicionales
+
+## Pipes Personalizados
+
+### ParseUpperPipe
+Transforma strings a mayúsculas:
+- Valida que el valor sea string
+- Lanza excepción si recibe número
+- Retorna valor transformado a mayúsculas
+
+## Migraciones
+
+### InitMigration
+Crea tabla de usuarios con:
+- Estructura base de campos
+- Índice único en email
+- Auto-incremento en ID
+
+### SeedUsers
+Inserta usuarios de prueba en la base de datos
+
+### AddRoleColumn
+Añade columna 'role' a tabla users con valor por defecto 'user'
+
+### SeedProducts
+Crea tabla de productos e inserta datos iniciales de 8 productos de ejemplo
+
+## Validaciones Globales
+
+La aplicación utiliza ValidationPipe global con:
+- **whitelist**: Remueve propiedades no definidas en DTOs
+- Validaciones automáticas basadas en decoradores class-validator
+
+## Configuración de Seguridad
+
+### JWT
+- Secreto configurable por variable de entorno
+- Expiración configurable (por defecto 1 hora)
+- Extracción desde header Authorization Bearer
+
+### Roles
+Sistema de dos niveles:
+- **admin**: Acceso completo a todas las operaciones
+- **user**: Acceso limitado a lectura de productos
+
+### Guards Aplicados
+- **JwtAuthGuard**: Valida token en rutas protegidas
+- **RolesGuard**: Verifica permisos según rol del usuario
+
+## Manejo de Errores
+
+### Excepciones Personalizadas
+- **NotFoundException**: Recurso no encontrado
+- **UnauthorizedException**: Credenciales inválidas
+- **ForbiddenException**: Permisos insuficientes
+- **BadRequestException**: Datos inválidos
+
+### Validaciones
+- Validación automática de DTOs
+- Mensajes de error descriptivos en español
+- Validación de existencia antes de operaciones
+
+## Interfaces TypeScript
+
+### IUser
+Define estructura de usuario con tipado estricto
+
+### IProduct
+Define estructura de producto con todos sus campos
+
+## Endpoint de Health Check
+
+**GET /status**
+Retorna estado de la aplicación:
+- Status: "ok"
+- Timestamp en formato ISO
